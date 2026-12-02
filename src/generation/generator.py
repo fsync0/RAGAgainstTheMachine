@@ -6,6 +6,7 @@ from src.generation.prompts import build_prompt
 from src.schemas import SourceChunk
 
 MODEL_NAME = "Qwen/Qwen3-0.6B"
+MAX_INPUT_TOKENS = 4096
 
 
 class Generator:
@@ -14,15 +15,13 @@ class Generator:
     def __init__(self, model_name: str = MODEL_NAME) -> None:
         """Store the model name without loading model weights yet."""
         self.model_name = model_name
-        self.model: Any | None = None
-        self.tokenizer: Any | None = None
-        self.torch: Any | None = None
+        self._loaded: tuple[Any, Any, Any] | None = None
         self.device = "cpu"
 
-    def load_model(self) -> bool:
-        """Load the tokenizer and model weights."""
-        if self.model is not None and self.tokenizer is not None:
-            return True
+    def load_model(self) -> tuple[Any, Any, Any] | None:
+        """Load the tokenizer, model weights, and torch module once."""
+        if self._loaded is not None:
+            return self._loaded
 
         try:
             import torch
@@ -33,15 +32,35 @@ class Generator:
             model: Any = AutoModelForCausalLM.from_pretrained(self.model_name)
             model.to(self.device)
             model.eval()
-            self.tokenizer = tokenizer
-            self.model = model
-            self.torch = torch
+            self._loaded = (tokenizer, model, torch)
         except Exception:
-            self.model = None
-            self.tokenizer = None
-            self.torch = None
-            return False
-        return True
+            self._loaded = None
+            return None
+        return self._loaded
+
+    def _format_prompt(
+        self,
+        tokenizer: Any,
+        question: str,
+        sources: list[SourceChunk],
+    ) -> str:
+        """Format prompt while fitting sources within the token budget."""
+        kept = list(sources)
+        while True:
+            prompt = build_prompt(question, kept)
+            messages = [{"role": "user", "content": prompt}]
+            text = str(
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    enable_thinking=False,
+                )
+            )
+            token_count = len(tokenizer.encode(text))
+            if token_count <= MAX_INPUT_TOKENS or len(kept) <= 1:
+                return text
+            kept.pop()
 
     def answer(
         self,
@@ -54,24 +73,16 @@ class Generator:
             return "Please provide a question."
         if not sources:
             return "I could not answer because no sources were retrieved."
-        if max_new_tokens < 1 or not self.load_model():
-            return "The local model could not be loaded."
+        if max_new_tokens < 1:
+            return "max_new_tokens must be a positive integer."
 
-        tokenizer = self.tokenizer
-        model = self.model
-        torch = self.torch
-        if tokenizer is None or model is None or torch is None:
+        loaded = self.load_model()
+        if loaded is None:
             return "The local model could not be loaded."
+        tokenizer, model, torch = loaded
 
         try:
-            prompt = build_prompt(question, sources)
-            messages = [{"role": "user", "content": prompt}]
-            text = tokenizer.apply_chat_template(
-                messages,
-                tokenize=False,
-                add_generation_prompt=True,
-                enable_thinking=False,
-            )
+            text = self._format_prompt(tokenizer, question, sources)
             inputs = tokenizer(text, return_tensors="pt").to(self.device)
             with torch.no_grad():
                 output = model.generate(

@@ -5,8 +5,8 @@ from pathlib import Path
 import fire
 from tqdm import tqdm
 
-from src.dataset_io import load_dataset, save_json
-from src.evaluation import evaluate_results, load_search_results
+from src.dataset_io import load_dataset, load_json, save_json
+from src.evaluation import evaluate_results
 from src.generation.generator import Generator
 from src.indexer import Indexer
 from src.retrieval.retriever import Retriever
@@ -22,51 +22,74 @@ class RagCli:
     """Commands for indexing, searching, and answering questions."""
 
     @staticmethod
-    def _get_int(value: str) -> int | None:
-        """Convert a user value to a positive integer when possible."""
-        try:
-            number = int(value)
-        except (TypeError, ValueError):
+    def _positive_int(value: object) -> int | None:
+        """Convert a CLI value to a positive integer when possible."""
+        if isinstance(value, bool):
             return None
-        if number < 1:
-            return None
-        return number
+        if isinstance(value, int):
+            return value if value > 0 else None
+        if isinstance(value, str):
+            try:
+                number = int(value)
+            except ValueError:
+                return None
+            return number if number > 0 else None
+        return None
+
+    @staticmethod
+    def _clean_query(query: object) -> str:
+        """Normalize a CLI query value to a string."""
+        return "" if query is None else str(query)
+
+    @staticmethod
+    def _load_retriever(index_path: str) -> Retriever | None:
+        """Load the search index or return None if unavailable."""
+        retriever = Retriever(index_path)
+        return retriever if retriever.bm25 is not None else None
 
     def index(
         self,
-        max_chunk_size: str = "2000",
+        max_chunk_size: int = 2000,
         raw_path: str = "data/raw",
         output_path: str = "data/processed",
     ) -> str:
         """Build an index from source files."""
-        chunk_size = self._get_int(max_chunk_size)
+        chunk_size = self._positive_int(max_chunk_size)
         if chunk_size is None:
             return "max_chunk_size must be a positive integer."
-        chunk_size = min(chunk_size, 2000)
-        indexed_chunk_count = Indexer().index(
-            raw_path,
-            output_path,
-            chunk_size,
-        )
-        if indexed_chunk_count == 0:
+
+        warning = ""
+        if chunk_size > 2000:
+            warning = (
+                f"Warning: max_chunk_size {chunk_size} exceeds 2000; "
+                "using 2000.\n"
+            )
+            chunk_size = 2000
+
+        count = Indexer().index(raw_path, output_path, chunk_size)
+        if count == 0:
             return "Indexing failed or no supported files were found."
         return (
-            "Ingestion complete! "
-            f"Indexed {indexed_chunk_count} chunks under {output_path}/"
+            f"{warning}Ingestion complete! "
+            f"Indexed {count} chunks under {output_path}/"
         )
 
     def search(
         self,
         query: str,
-        k: str = "5",
+        k: int = 5,
         output_path: str = "data/processed",
     ) -> str:
         """Return the top-k sources for a query."""
-        result_count = self._get_int(k)
+        result_count = self._positive_int(k)
         if result_count is None:
             return "k must be a positive integer."
 
-        sources = Retriever(output_path).search(query, result_count)
+        retriever = self._load_retriever(output_path)
+        if retriever is None:
+            return "Could not load the index."
+
+        sources = retriever.search(self._clean_query(query), result_count)
         if not sources:
             return "No sources found."
         return "\n".join(
@@ -81,12 +104,12 @@ class RagCli:
     def search_dataset(
         self,
         dataset_path: str,
-        k: str = "5",
+        k: int = 5,
         save_directory: str = "data/output/search_results",
         index_path: str = "data/processed",
     ) -> str:
         """Search every question in a dataset."""
-        result_count = self._get_int(k)
+        result_count = self._positive_int(k)
         if result_count is None:
             return "k must be a positive integer."
 
@@ -94,21 +117,24 @@ class RagCli:
         if dataset is None:
             return "Could not load the dataset."
 
-        retriever = Retriever(index_path)
-        search_results: list[MinimalSearchResults] = []
-        for question in tqdm(
-            dataset.rag_questions,
-            desc="Searching",
-            unit="question",
-        ):
-            sources = retriever.search(question.question, result_count)
-            search_results.append(
-                MinimalSearchResults(
-                    question_id=question.question_id,
-                    question=question.question,
-                    retrieved_sources=sources,
-                )
+        retriever = self._load_retriever(index_path)
+        if retriever is None:
+            return "Could not load the index."
+        search_results = [
+            MinimalSearchResults(
+                question_id=question.question_id,
+                question=question.question,
+                retrieved_sources=retriever.search(
+                    question.question,
+                    result_count,
+                ),
             )
+            for question in tqdm(
+                dataset.rag_questions,
+                desc="Searching",
+                unit="question",
+            )
+        ]
 
         results = StudentSearchResults(
             search_results=search_results,
@@ -122,56 +148,68 @@ class RagCli:
     def answer(
         self,
         query: str,
-        k: str = "5",
+        k: int = 5,
         index_path: str = "data/processed",
-        max_new_tokens: str = "256",
+        max_new_tokens: int = 256,
     ) -> str:
         """Generate an answer from retrieved source chunks."""
-        result_count = self._get_int(k)
+        result_count = self._positive_int(k)
         if result_count is None:
             return "k must be a positive integer."
 
-        token_count = self._get_int(max_new_tokens)
+        token_count = self._positive_int(max_new_tokens)
         if token_count is None:
             return "max_new_tokens must be a positive integer."
 
-        chunks = Retriever(index_path).search_chunks(query, result_count)
-        return Generator().answer(query, chunks, token_count)
+        retriever = self._load_retriever(index_path)
+        if retriever is None:
+            return "Could not load the index."
+
+        clean_query = self._clean_query(query)
+        chunks = retriever.search_chunks(clean_query, result_count)
+        return Generator().answer(clean_query, chunks, token_count)
 
     def answer_dataset(
         self,
         student_search_results_path: str,
         save_directory: str = "data/output/search_results_and_answer",
         index_path: str = "data/processed",
-        max_new_tokens: str = "256",
+        max_new_tokens: int = 256,
     ) -> str:
         """Generate answers for every search result in a dataset."""
-        token_count = self._get_int(max_new_tokens)
+        token_count = self._positive_int(max_new_tokens)
         if token_count is None:
             return "max_new_tokens must be a positive integer."
 
-        student_results = load_search_results(student_search_results_path)
+        student_results = load_json(
+            student_search_results_path,
+            StudentSearchResults,
+        )
         if student_results is None:
             return "Could not load the search results."
 
-        retriever = Retriever(index_path)
+        retriever = self._load_retriever(index_path)
+        if retriever is None:
+            return "Could not load the index."
+
         generator = Generator()
-        answers: list[MinimalAnswer] = []
-        for result in tqdm(
-            student_results.search_results,
-            desc="Answering",
-            unit="question",
-        ):
-            chunks = retriever.get_chunks(result.retrieved_sources)
-            answer = generator.answer(result.question, chunks, token_count)
-            answers.append(
-                MinimalAnswer(
-                    question_id=result.question_id,
-                    question=result.question,
-                    retrieved_sources=result.retrieved_sources,
-                    answer=answer,
-                )
+        answers = [
+            MinimalAnswer(
+                question_id=result.question_id,
+                question=result.question,
+                retrieved_sources=result.retrieved_sources,
+                answer=generator.answer(
+                    result.question,
+                    retriever.get_chunks(result.retrieved_sources),
+                    token_count,
+                ),
             )
+            for result in tqdm(
+                student_results.search_results,
+                desc="Answering",
+                unit="question",
+            )
+        ]
 
         results = StudentSearchResultsAndAnswer(
             search_results=answers,
@@ -191,10 +229,7 @@ class RagCli:
         dataset_path: str,
     ) -> str:
         """Report recall scores for student search results."""
-        scores = evaluate_results(
-            student_search_results_path,
-            dataset_path,
-        )
+        scores = evaluate_results(student_search_results_path, dataset_path)
         if scores is None:
             return "Could not load the evaluation files."
         return "\n".join(

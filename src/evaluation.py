@@ -1,11 +1,6 @@
 """Measure retrieval recall against answered questions."""
 
-import json
-from pathlib import Path
-
-from pydantic import ValidationError
-
-from src.dataset_io import load_dataset
+from src.dataset_io import load_dataset, load_json
 from src.schemas import (
     AnsweredQuestion,
     MinimalSource,
@@ -16,28 +11,30 @@ from src.schemas import (
 K_VALUES = [1, 3, 5, 10]
 
 
-def load_search_results(path: str) -> StudentSearchResults | None:
-    """Load and validate student search results."""
-    try:
-        with Path(path).open("r", encoding="utf-8") as file:
-            data = json.load(file)
-        return StudentSearchResults.model_validate(data)
-    except (OSError, TypeError, ValidationError, json.JSONDecodeError):
-        return None
-
-
 def overlap_score(first: MinimalSource, second: MinimalSource) -> float:
     """Return the intersection over union of two source ranges."""
-    start = max(first.first_character_index, second.first_character_index)
-    end = min(first.last_character_index, second.last_character_index)
-    intersection = max(0, end - start)
-
-    start = min(first.first_character_index, second.first_character_index)
-    end = max(first.last_character_index, second.last_character_index)
-    union = end - start
-    if union < 1:
+    inter_start = max(
+        first.first_character_index,
+        second.first_character_index,
+    )
+    inter_end = min(
+        first.last_character_index,
+        second.last_character_index,
+    )
+    intersection = max(0, inter_end - inter_start)
+    if intersection == 0:
         return 0.0
-    return intersection / union
+
+    union_start = min(
+        first.first_character_index,
+        second.first_character_index,
+    )
+    union_end = max(
+        first.last_character_index,
+        second.last_character_index,
+    )
+    union = union_end - union_start
+    return intersection / union if union > 0 else 0.0
 
 
 def source_matches(first: MinimalSource, second: MinimalSource) -> bool:
@@ -85,7 +82,7 @@ def evaluate_results(
     dataset_path: str,
 ) -> dict[int, float] | None:
     """Return recall scores for the standard k values."""
-    student_results = load_search_results(student_path)
+    student_results = load_json(student_path, StudentSearchResults)
     dataset = load_dataset(dataset_path)
     if student_results is None or dataset is None:
         return None
