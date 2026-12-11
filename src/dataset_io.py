@@ -17,7 +17,13 @@ def load_json(file_path: str, model: type[ModelT]) -> ModelT | None:
         with Path(file_path).open("r", encoding="utf-8") as file:
             data = json.load(file)
         return model.model_validate(data)
-    except (OSError, TypeError, ValidationError, json.JSONDecodeError):
+    except (
+        OSError,
+        TypeError,
+        UnicodeDecodeError,
+        ValidationError,
+        json.JSONDecodeError,
+    ):
         return None
 
 

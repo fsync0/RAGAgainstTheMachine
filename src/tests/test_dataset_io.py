@@ -36,7 +36,10 @@ class DatasetIoTest(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             invalid_path = root / "invalid.json"
+            invalid_encoding_path = root / "invalid_encoding.json"
             invalid_path.write_text("not valid JSON", encoding="utf-8")
+            invalid_encoding_path.write_bytes(b"\xff")
 
             self.assertIsNone(load_dataset(str(root / "missing.json")))
             self.assertIsNone(load_dataset(str(invalid_path)))
+            self.assertIsNone(load_dataset(str(invalid_encoding_path)))
