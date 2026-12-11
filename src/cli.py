@@ -1,6 +1,7 @@
 """Command-line interface for the RAG application."""
 
 from pathlib import Path
+import sys
 
 import fire
 from tqdm import tqdm
@@ -240,4 +241,15 @@ class RagCli:
 
 def main() -> None:
     """Start the command-line interface."""
-    fire.Fire(RagCli)
+    try:
+        fire.Fire(RagCli)
+    except KeyboardInterrupt:
+        print(
+            "KeyboardInterrupt: operation cancelled by user.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+    except OSError as error:
+        print(f"Error: {type(error).__name__}", file=sys.stderr)
+        raise SystemExit(1)
