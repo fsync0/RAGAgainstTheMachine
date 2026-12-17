@@ -14,20 +14,11 @@ _STOPWORDS = frozenset(get_stopwords("english"))
 
 
 def tokenize(text: str) -> list[str]:
-    """Convert text into normalized lowercase tokens."""
+    """Split text into short lowercase words for BM25."""
     tokens: list[str] = []
     for raw in text.translate(_PUNCT_TO_SPACE).split():
-        low = raw.lower()
-        if low not in _STOPWORDS:
-            tokens.append(low)
-
-        for part in to_lower(raw).split():
-            part = part.lower()
-            if part != low and part not in _STOPWORDS:
-                tokens.append(part)
-
-        if len(low) > 4 and "_" not in low:
-            stem = str(_STEMMER.stem(low))
-            if stem != low and stem not in _STOPWORDS:
-                tokens.append(stem)
+        words = [raw.lower(), *to_lower(raw).split()]
+        for word in dict.fromkeys(words):  # removes doubles
+            if word not in _STOPWORDS:
+                tokens.append(str(_STEMMER.stem(word)))
     return tokens

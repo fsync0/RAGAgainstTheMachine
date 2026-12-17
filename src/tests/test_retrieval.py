@@ -9,16 +9,15 @@ class TokenizerTest(unittest.TestCase):
     """Check stop-word removal, identifier splitting, and stemming."""
 
     def test_tokenize_handles_identifiers_stopwords_and_stems(self) -> None:
-        """Split snake/camel identifiers, drop stopwords, and add stems."""
+        """Split snake/camel identifiers, drop stopwords, and stem words."""
         tokens = tokenize("How is PagedAttention_v2 reranking?")
 
         self.assertNotIn("how", tokens)
         self.assertNotIn("is", tokens)
         self.assertIn("pagedattention_v2", tokens)
-        self.assertIn("paged", tokens)
-        self.assertIn("attention", tokens)
+        self.assertIn("page", tokens)
+        self.assertIn("attent", tokens)
         self.assertIn("v2", tokens)
-        self.assertIn("reranking", tokens)
         self.assertIn("rerank", tokens)
 
     def test_tokenize_splits_common_identifier_styles(self) -> None:
@@ -29,8 +28,8 @@ class TokenizerTest(unittest.TestCase):
         )
 
         for part in (
-            "camel", "case", "example", "pascal", "snake", "kebab",
-            "mixed", "string", "http", "response", "code",
+            "camel", "case", "exampl", "pascal", "snake", "kebab",
+            "mix", "string", "http", "respons", "code",
         ):
             self.assertIn(part, tokens)
 
