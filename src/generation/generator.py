@@ -13,30 +13,20 @@ class Generator:
     """Load Qwen and generate answers from retrieved sources."""
 
     def __init__(self, model_name: str = MODEL_NAME) -> None:
-        """Store the model name without loading model weights yet."""
+        """Store the model name. The model is loaded later."""
         self.model_name = model_name
-        self._loaded: tuple[Any, Any, Any] | None = None
-        self.device = "cpu"
+        self._pipe: Any = None
 
-    def load_model(self) -> tuple[Any, Any, Any] | None:
-        """Load the tokenizer, model weights, and torch module once."""
-        if self._loaded is not None:
-            return self._loaded
+    def load_model(self) -> Any:
+        """Load the model once. Return None if loading fails."""
+        if self._pipe is None:
+            try:
+                from transformers import pipeline
 
-        try:
-            import torch
-            from transformers import AutoModelForCausalLM, AutoTokenizer
-
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
-            tokenizer: Any = AutoTokenizer.from_pretrained(self.model_name)
-            model: Any = AutoModelForCausalLM.from_pretrained(self.model_name)
-            model.to(self.device)
-            model.eval()
-            self._loaded = (tokenizer, model, torch)
-        except Exception:
-            self._loaded = None
-            return None
-        return self._loaded
+                self._pipe = pipeline("text-generation", model=self.model_name)
+            except Exception:
+                return None
+        return self._pipe
 
     def _format_prompt(
         self,
@@ -44,22 +34,22 @@ class Generator:
         question: str,
         sources: list[SourceChunk],
     ) -> str:
-        """Format prompt while fitting sources within the token budget."""
+        """Build the prompt. Drop the last sources if it is too long."""
         kept = list(sources)
         while True:
-            prompt = build_prompt(question, kept)
-            messages = [{"role": "user", "content": prompt}]
-            text = str(
+            content = build_prompt(question, kept)
+            prompt = str(
                 tokenizer.apply_chat_template(
-                    messages,
+                    [{"role": "user", "content": content}],
                     tokenize=False,
                     add_generation_prompt=True,
                     enable_thinking=False,
                 )
             )
-            token_count = len(tokenizer.encode(text))
-            if token_count <= MAX_INPUT_TOKENS or len(kept) <= 1:
-                return text
+            if len(kept) <= 1:
+                return prompt
+            if len(tokenizer.encode(prompt)) <= MAX_INPUT_TOKENS:
+                return prompt
             kept.pop()
 
     def answer(
@@ -68,7 +58,7 @@ class Generator:
         sources: list[SourceChunk],
         max_new_tokens: int = 256,
     ) -> str:
-        """Generate an answer grounded in retrieved source chunks."""
+        """Answer the question using the retrieved sources."""
         if not question.strip():
             return "Please provide a question."
         if not sources:
@@ -76,25 +66,17 @@ class Generator:
         if max_new_tokens < 1:
             return "max_new_tokens must be a positive integer."
 
-        loaded = self.load_model()
-        if loaded is None:
+        pipe = self.load_model()
+        if pipe is None:
             return "The local model could not be loaded."
-        tokenizer, model, torch = loaded
 
         try:
-            text = self._format_prompt(tokenizer, question, sources)
-            inputs = tokenizer(text, return_tensors="pt").to(self.device)
-            with torch.no_grad():
-                output = model.generate(
-                    **inputs,
-                    max_new_tokens=max_new_tokens,
-                    do_sample=False,
-                )
-            answer_tokens = output[0][inputs.input_ids.shape[1]:]
-            generated = tokenizer.decode(
-                answer_tokens,
-                skip_special_tokens=True,
+            outputs = pipe(
+                self._format_prompt(pipe.tokenizer, question, sources),
+                max_new_tokens=max_new_tokens,
+                do_sample=False,
+                return_full_text=False,
             )
-            return str(generated).strip()
+            return str(outputs[0]["generated_text"]).strip()
         except Exception:
             return "The local model could not generate an answer."
