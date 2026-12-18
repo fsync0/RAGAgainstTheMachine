@@ -29,12 +29,7 @@ class Loader:
     def read_file(self, file_path: Path) -> SourceFile | None:
         """Read one file and return its source record."""
         try:
-            with file_path.open(
-                "r",
-                encoding="utf-8",
-                errors="replace",
-            ) as file:
-                text = file.read()
+            text = file_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None
 

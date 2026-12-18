@@ -60,14 +60,8 @@ class Chunker:
             return []
 
         splitters = {
-            Language.PYTHON: self._build_splitter(
-                Language.PYTHON,
-                max_chunk_size,
-            ),
-            Language.MARKDOWN: self._build_splitter(
-                Language.MARKDOWN,
-                max_chunk_size,
-            ),
+            language: self._build_splitter(language, max_chunk_size)
+            for language in (Language.PYTHON, Language.MARKDOWN)
         }
 
         chunks: list[SourceChunk] = []
