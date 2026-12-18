@@ -13,28 +13,17 @@ K_VALUES = [1, 3, 5, 10]
 
 def overlap_score(first: MinimalSource, second: MinimalSource) -> float:
     """Return the intersection over union of two source ranges."""
-    inter_start = max(
-        first.first_character_index,
-        second.first_character_index,
-    )
-    inter_end = min(
-        first.last_character_index,
-        second.last_character_index,
-    )
-    intersection = max(0, inter_end - inter_start)
-    if intersection == 0:
+    first_start = first.first_character_index
+    first_end = first.last_character_index
+    second_start = second.first_character_index
+    second_end = second.last_character_index
+
+    intersection = min(first_end, second_end) - max(first_start, second_start)
+    if intersection <= 0:
         return 0.0
 
-    union_start = min(
-        first.first_character_index,
-        second.first_character_index,
-    )
-    union_end = max(
-        first.last_character_index,
-        second.last_character_index,
-    )
-    union = union_end - union_start
-    return intersection / union if union > 0 else 0.0
+    union = max(first_end, second_end) - min(first_start, second_start)
+    return intersection / union
 
 
 def source_matches(first: MinimalSource, second: MinimalSource) -> bool:

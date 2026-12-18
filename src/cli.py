@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 import fire
+from pydantic import BaseModel
 from tqdm import tqdm
 
 from src.dataset_io import load_dataset, load_json, save_json
@@ -47,6 +48,18 @@ class RagCli:
         """Load the search index or return None if unavailable."""
         retriever = Retriever(index_path)
         return retriever if retriever.bm25 is not None else None
+
+    @staticmethod
+    def _save_batch(
+        results: BaseModel,
+        input_path: str,
+        save_directory: str,
+    ) -> Path | None:
+        """Save batch results using the input file's name."""
+        output_path = Path(save_directory) / Path(input_path).name
+        if save_json(results, str(output_path)):
+            return output_path
+        return None
 
     def index(
         self,
@@ -141,8 +154,8 @@ class RagCli:
             search_results=search_results,
             k=result_count,
         )
-        output_path = Path(save_directory) / Path(dataset_path).name
-        if not save_json(results, str(output_path)):
+        output_path = self._save_batch(results, dataset_path, save_directory)
+        if output_path is None:
             return "Could not save the search results."
         return f"Saved student_search_results to {output_path}"
 
@@ -216,11 +229,10 @@ class RagCli:
             search_results=answers,
             k=student_results.k,
         )
-        output_path = (
-            Path(save_directory)
-            / Path(student_search_results_path).name
+        output_path = self._save_batch(
+            results, student_search_results_path, save_directory
         )
-        if not save_json(results, str(output_path)):
+        if output_path is None:
             return "Could not save the answers."
         return f"Saved student_search_results_and_answer to {output_path}"
 

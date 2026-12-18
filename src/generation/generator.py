@@ -46,9 +46,10 @@ class Generator:
                     enable_thinking=False,
                 )
             )
-            if len(kept) <= 1:
-                return prompt
-            if len(tokenizer.encode(prompt)) <= MAX_INPUT_TOKENS:
+            if (
+                len(kept) <= 1
+                or len(tokenizer.encode(prompt)) <= MAX_INPUT_TOKENS
+            ):
                 return prompt
             kept.pop()
 
