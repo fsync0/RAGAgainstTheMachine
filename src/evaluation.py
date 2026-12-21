@@ -44,22 +44,26 @@ def recall_at_k(
         return 0.0
 
     results_by_id = {
-        result.question_id: result
-        for result in student_results.search_results
+        result.question_id: result for result in student_results.search_results
     }
     recalls: list[float] = []
 
     for question in dataset.rag_questions:
-        if not isinstance(question, AnsweredQuestion) or not question.sources:
+        if not isinstance(question, AnsweredQuestion):
+            continue
+        expected_sources = question.sources
+        if not expected_sources:
             continue
 
         result = results_by_id.get(question.question_id)
-        sources = [] if result is None else result.retrieved_sources[:k]
-        found_count = sum(
-            any(source_matches(source, expected) for source in sources)
-            for expected in question.sources
-        )
-        recalls.append(found_count / len(question.sources))
+        top_sources = [] if result is None else result.retrieved_sources[:k]
+        matched_count = 0
+        for expected in expected_sources:
+            for source in top_sources:
+                if source_matches(source, expected):
+                    matched_count += 1
+                    break
+        recalls.append(matched_count / len(expected_sources))
 
     if not recalls:
         return 0.0
@@ -72,10 +76,10 @@ def evaluate_results(
 ) -> dict[int, float] | None:
     """Return recall scores for the standard k values."""
     student_results = load_json(student_path, StudentSearchResults)
-    dataset = load_dataset(dataset_path)
-    if student_results is None or dataset is None:
+    ground_truth_dataset = load_dataset(dataset_path)
+    if student_results is None or ground_truth_dataset is None:
         return None
     return {
-        k: recall_at_k(student_results, dataset, k)
+        k: recall_at_k(student_results, ground_truth_dataset, k)
         for k in K_VALUES
     }
