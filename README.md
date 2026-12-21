@@ -146,23 +146,38 @@ Search one question:
 uv run python -m src search "How to configure the OpenAI server?" --k 5
 ```
 
-Search a dataset:
-
-```bash
-uv run python -m src search_dataset \
-  --dataset_path data/datasets/UnansweredQuestions/dataset_docs_public.json \
-  --k 5 \
-  --save_directory data/output/search_results/UnansweredQuestions \
-  --index_path data/processed
-```
-
 Answer one question:
 
 ```bash
 uv run python -m src answer "What is the default timeout?" --k 5
 ```
 
-Generate answers for a search-results JSON file:
+### Run the public datasets
+
+From the repository root, place the supplied `vllm-0.10.1` corpus folder
+under `data/raw/`. Copy the public `UnansweredQuestions/` and
+`AnsweredQuestions/` folders from the assignment materials into `data/datasets/`.
+Install dependencies and build the index using the steps above.
+
+Run retrieval and local Recall@k evaluation for both public datasets:
+
+```bash
+results_dir=data/output/search_results/UnansweredQuestions
+for dataset in dataset_docs_public.json dataset_code_public.json; do
+  uv run python -m src search_dataset \
+    --dataset_path "data/datasets/UnansweredQuestions/$dataset" \
+    --k 10 \
+    --save_directory "$results_dir" \
+    --index_path data/processed
+
+  uv run python -m src evaluate \
+    --student_search_results_path "$results_dir/$dataset" \
+    --dataset_path "data/datasets/AnsweredQuestions/$dataset"
+done
+```
+
+To generate answers for the documentation dataset, run the command below.
+Use `dataset_code_public.json` in the input path to answer the code dataset.
 
 ```bash
 uv run python -m src answer_dataset \
@@ -170,14 +185,6 @@ uv run python -m src answer_dataset \
   --save_directory data/output/search_results_and_answer/UnansweredQuestions \
   --index_path data/processed \
   --max_new_tokens 256
-```
-
-Evaluate retrieval locally:
-
-```bash
-uv run python -m src evaluate \
-  --student_search_results_path data/output/search_results/UnansweredQuestions/dataset_docs_public.json \
-  --dataset_path data/datasets/AnsweredQuestions/dataset_docs_public.json
 ```
 
 The official evaluation uses the provided Moulinette executable. This project
