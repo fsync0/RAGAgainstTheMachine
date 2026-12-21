@@ -39,6 +39,15 @@ class RagCli:
         return None
 
     @staticmethod
+    def _path_error(**paths: object) -> str | None:
+        """Return an error for the first invalid CLI path."""
+        for name, value in paths.items():
+            if not isinstance(value, str) or not value.strip():
+                label = "save directory" if name == "save_directory" else name
+                return f"{label} must be a non-empty path string."
+        return None
+
+    @staticmethod
     def _clean_query(query: object) -> str:
         """Normalize a CLI query value to a string."""
         return "" if query is None else str(query)
@@ -69,6 +78,12 @@ class RagCli:
         output_path: str = "data/processed",
     ) -> str:
         """Build an index from source files."""
+        path_error = self._path_error(
+            raw_path=raw_path, output_path=output_path
+        )
+        if path_error is not None:
+            return path_error
+
         chunk_size = self._positive_int(max_chunk_size)
         if chunk_size is None:
             return "max_chunk_size must be a positive integer."
@@ -96,6 +111,10 @@ class RagCli:
         output_path: str = "data/processed",
     ) -> str:
         """Return the top-k sources for a query."""
+        path_error = self._path_error(output_path=output_path)
+        if path_error is not None:
+            return path_error
+
         result_count = self._positive_int(k)
         if result_count is None:
             return "k must be a positive integer."
@@ -124,6 +143,14 @@ class RagCli:
         index_path: str = "data/processed",
     ) -> str:
         """Search every question in a dataset."""
+        path_error = self._path_error(
+            dataset_path=dataset_path,
+            save_directory=save_directory,
+            index_path=index_path,
+        )
+        if path_error is not None:
+            return path_error
+
         result_count = self._positive_int(k)
         if result_count is None:
             return "k must be a positive integer."
@@ -168,6 +195,10 @@ class RagCli:
         max_new_tokens: int = 256,
     ) -> str:
         """Generate an answer from retrieved source chunks."""
+        path_error = self._path_error(index_path=index_path)
+        if path_error is not None:
+            return path_error
+
         result_count = self._positive_int(k)
         if result_count is None:
             return "k must be a positive integer."
@@ -192,6 +223,14 @@ class RagCli:
         max_new_tokens: int = 256,
     ) -> str:
         """Generate answers for every search result in a dataset."""
+        path_error = self._path_error(
+            student_search_results_path=student_search_results_path,
+            save_directory=save_directory,
+            index_path=index_path,
+        )
+        if path_error is not None:
+            return path_error
+
         token_count = self._positive_int(max_new_tokens)
         if token_count is None:
             return "max_new_tokens must be a positive integer."
@@ -243,6 +282,13 @@ class RagCli:
         dataset_path: str,
     ) -> str:
         """Report recall scores for student search results."""
+        path_error = self._path_error(
+            student_search_results_path=student_search_results_path,
+            dataset_path=dataset_path,
+        )
+        if path_error is not None:
+            return path_error
+
         scores = evaluate_results(student_search_results_path, dataset_path)
         if scores is None:
             return "Could not load the evaluation files."
