@@ -56,7 +56,8 @@ class RagCli:
         save_directory: str,
     ) -> Path | None:
         """Save batch results using the input file's name."""
-        output_path = Path(save_directory) / Path(input_path).name
+        filename = Path(input_path).name
+        output_path = Path(save_directory).joinpath(filename)
         if save_json(results, str(output_path)):
             return output_path
         return None

@@ -77,18 +77,20 @@ and documentation chunks.
 
 ## Performance analysis
 
-The public datasets were evaluated with the provided Moulinette at `k = 5`.
+The retrieval exam was run on the private datasets using the provided
+Moulinette, with `k = 10` search results and a maximum chunk size of 2000
+characters. The table shows Recall@5.
 
 | Dataset | Recall@5 | Required |
 |---|---:|---:|
-| Documentation | 81.0% | 80.0% |
-| Code | 59.6% | 50.0% |
+| Documentation | 80.0% | 80.0% |
+| Code | 76.0% | 50.0% |
 
-Both results meet the mandatory retrieval threshold. Indexing creates about
-14,500 chunks and completes in a few seconds on the tested machine. Batch
-retrieval also completes within the required limit. Retrieval quality depends
-on chunk size, tokenization, and whether query words appear in the source text
-or file path.
+Both results meet the mandatory retrieval threshold. On the tested machine,
+indexing 14,547 chunks took 36 seconds, and searching 200 questions took
+20 seconds. The exam passed all four retrieval checks. Retrieval quality
+depends on chunk size, tokenization, and whether query words appear in the
+source text or file path.
 
 ## Challenges faced
 
