@@ -31,4 +31,4 @@ dev = [
 package = false
 
 [tool.mypy]
-exclude = "^data/"
+exclude = '^(data|evaluations|exams|zips|\.(venv|mypy_cache|pytest_cache|agents|aws|codex))(/|$)'

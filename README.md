@@ -240,7 +240,6 @@ make run ARGS='index --max_chunk_size 2000'
 make debug ARGS='search "What is the default timeout?" --k 5'
 make test
 make lint
-make lint-strict
 make clean
 ```
 
@@ -248,8 +247,9 @@ make clean
 - `run`: run the CLI.
 - `debug`: run the CLI with Python's debugger.
 - `test`: run unit tests.
-- `lint`: run flake8 and mypy on `src/` with the required assignment flags.
-- `lint-strict`: run flake8 and strict mypy checks on `src/`.
+- `lint`: run flake8 and mypy from the repository root with the required
+  assignment flags. Both skip the virtual environment, local datasets, and
+  evaluation files.
 - `clean`: remove Python and type-checker caches.
 
 ## Resources
